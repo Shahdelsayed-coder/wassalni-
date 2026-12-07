@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wassalni — وصلني للرحلات اللحظية</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #1e293b;
+      --accent: #ff6b00;
+      --accent-hover: #ea580c;
+      --accent-soft: rgba(255, 107, 0, 0.14);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.09);
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --info: #38bdf8;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      background-color: #0b1120;
+      background: radial-gradient(circle at top right, rgba(255, 107, 0, 0.09), transparent 45%), var(--bg);
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background-color: rgba(17, 24, 39, 0.94);
+      backdrop-filter: blur(10px);
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .brand-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand { font-size: 1.45rem; font-weight: 900; color: #ff6b00; letter-spacing: -0.5px; }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.25);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+    .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sound-btn {
+      background: #0b1120;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .role-switch {
+      display: flex;
+      gap: 4px;
+      background-color: #0b1120;
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .role-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 16px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-weight: 800;
+      font-size: 0.88rem;
+    }
+    .role-btn.active { background-color: #ff6b00; color: #ffffff; }
+    main {
+      display: grid;
+      grid-template-columns: 440px 1fr;
+      gap: 14px;
+      padding: 14px;
+      flex: 1;
+    }
+    @media (max-width: 920px) {
+      main { grid-template-columns: 1fr; }
+      #map { min-height: 330px; }
+    }
+    .panel {
+      background-color: #1e293b;
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      border: 1px solid var(--border);
+    }
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .stat-card {
+      background: rgba(11, 17, 32, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 10px;
+      text-align: center;
+    }
+    .stat-card span { display: block; font-size: 0.72rem; color: var(--muted); }
+    .stat-card strong { display: block; font-size: 0.96rem; color: #f8fafc; margin-top: 2px; }
+    .section-title { font-size: 0.92rem; font-weight: 800; color: #f8fafc; margin: 0 0 8px; }
+    label { font-size: 0.82rem; color: var(--muted); display: block; margin-bottom: 5px; font-weight: 600; }
+    input, select, button.action {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    input, select { background-color: #0b1120; color: #f8fafc; }
+    input:focus, select:focus { outline: none; border-color: var(--accent); }
+    input::placeholder { color: #64748b; }
+    .vehicle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .vehicle-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 8px;
+      text-align: center;
+      cursor: pointer;
+    }
+    .vehicle-card.active { background: var(--accent-soft); border-color: var(--accent); }
+    .vehicle-name { display: block; font-size: 0.84rem; font-weight: 800; color: #f8fafc; }
+    .vehicle-sub { display: block; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+    .fare-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .fare-step {
+      background: var(--bg);
+      color: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-weight: 800;
+      cursor: pointer;
+      min-width: 58px;
+    }
+    .quick-dests { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .quick-chip {
+      background: rgba(11, 17, 32, 0.75);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .quick-chip:hover { border-color: var(--accent); color: #fdba74; }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    button.action { background-color: #ff6b00; color: #ffffff; border: none; font-weight: 800; cursor: pointer; }
+    button.action:hover { background-color: #ea580c; }
+    button.secondary { background-color: #334155; color: #ffffff; }
+    button.mode-active { background-color: #0284c7; outline: 2px solid #7dd3fc; }
+    .estimate-box {
+      background: rgba(11, 17, 32, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      text-align: center;
+      margin-top: 10px;
+    }
+    .est-item span { display: block; font-size: 0.73rem; color: var(--muted); }
+    .est-item strong { font-size: 0.95rem; color: #f8fafc; margin-top: 2px; display: block; }
+    .driver-card {
+      background: rgba(11, 17, 32, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .driver-toggle { border: none; border-radius: 9px; padding: 8px 12px; font-weight: 800; cursor: pointer; font-size: 0.82rem; }
+    .driver-toggle.online { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .driver-toggle.busy { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .feedback {
+      font-size: 0.84rem;
+      padding: 9px 12px;
+      border-radius: 11px;
+      background: rgba(11, 17, 32, 0.85);
+      color: #e2e8f0;
+      display: none;
+      font-weight: 600;
+    }
+    .feedback.show { display: block; }
+    .feedback.ok { color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .feedback.err { color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 460px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #1e293b;
+    }
+    .list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .filter-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-chip {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.77rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .filter-chip.active { background: var(--accent-soft); border-color: var(--accent); color: #fdba74; }
+    button.ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.77rem;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .ride-card {
+      background-color: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ride-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .price-tag {
+      font-weight: 900;
+      font-size: 0.95rem;
+      color: #fdba74;
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: 9px;
+    }
+    .counter-box {
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: #bae6fd;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .counter-input-row { display: flex; gap: 6px; margin-top: 2px; }
+    .counter-input-row input { padding: 7px 10px; font-size: 0.84rem; }
+    .ride-meta { font-size: 0.77rem; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; width: fit-content; }
+    .status.pending { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    .status.accepted { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .status.completed { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+    .row-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+    .row-actions button { padding: 7px 11px; border-radius: 9px; border: none; font-weight: 800; cursor: pointer; font-size: 0.82rem; }
+    .rating-box { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+    .rating-box select { width: auto; padding: 6px 10px; font-size: 0.82rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand-group">
+      <div class="brand">Wassalni</div>
+      <span class="live-pill"><span class="dot"></span>تزامن لحظي</span>
+    </div>
+    <div class="header-controls">
+      <button id="soundToggleBtn" class="sound-btn" type="button">الصوت: مفعل</button>
+      <div class="role-switch">
+        <button id="riderBtn" class="role-btn active" type="button">راكب</button>
+        <button id="driverBtn" class="role-btn" type="button">سائق</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="panel" id="controlPanel">
+      <div class="stats-strip">
+        <div class="stat-card"><span>إجمالي الرحلات</span><strong id="statTotal">0</strong></div>
+        <div class="stat-card"><span>الرحلات النشطة</span><strong id="statActive">0</strong></div>
+        <div class="stat-card"><span>إجمالي الأجور</span><strong id="statEarnings">0 ج.م</strong></div>
+      </div>
+
+      <label for="userNameInput">اسمك (راكب / سائق)</label>
+      <input id="userNameInput" type="text" placeholder="اكتب اسمك ليتم حفظه..." />
+
+      <div id="riderForm">
+        <label for="pickupInput">نقطة الانطلاق</label>
+        <input id="pickupInput" type="text" placeholder="موقعي الحالي أو العنوان..." />
+        <label for="destInput" style="margin-top:10px;">الوجهة المطلوبة</label>
+        <input id="destInput" type="text" placeholder="أين تريد الذهاب؟ (أو اختر من الخريطة)" />
+        <div class="quick-dests" id="quickDests">
+          <button class="quick-chip" type="button" data-name="وسط البلد" data-lat="31.2001" data-lng="29.9187">وسط البلد</button>
+          <button class="quick-chip" type="button" data-name="ستانلي" data-lat="31.2368" data-lng="29.9544">ستانلي</button>
+          <button class="quick-chip" type="button" data-name="سموحة" data-lat="31.2156" data-lng="29.9420">سموحة</button>
+        </div>
+        <div class="vehicle-grid" id="vehicleGrid">
+          <div class="vehicle-card active" data-type="اقتصادي" data-mult="1">
+            <span class="vehicle-name">اقتصادي</span>
+            <span class="vehicle-sub">الأوفر يومياً</span>
+          </div>
+          <div class="vehicle-card" data-type="مريح" data-mult="1.35">
+            <span class="vehicle-name">مريح</span>
+            <span class="vehicle-sub">مساحة أوسع</span>
+          </div>
+          <div class="vehicle-card" data-type="سكوتر" data-mult="0.7">
+            <span class="vehicle-name">سكوتر</span>
+            <span class="vehicle-sub">أسرع في الزحام</span>
+          </div>
+        </div>
+        <label for="fareInput" style="margin-top:10px;">السعر المقترح منك (ج.م)</label>
+        <div class="fare-row">
+          <button id="fareMinusBtn" class="fare-step" type="button">-5</button>
+          <input id="fareInput" type="number" min="10" step="5" placeholder="مثال: 35" />
+          <button id="farePlusBtn" class="fare-step" type="button">+5</button>
+        </div>
+        <label for="noteInput" style="margin-top:10px;">ملاحظة للسائق (اختياري)</label>
+        <input id="noteInput" type="text" placeholder="مثال: أمام المدخل الرئيسي..." />
+        <div class="btn-grid">
+          <button id="locateBtn" class="action secondary" type="button">تحديد موقعي</button>
+          <button id="pickDestBtn" class="action secondary" type="button">وجهة من الخريطة</button>
+        </div>
+        <div class="estimate-box">
+          <div class="est-item"><span>المسافة</span><strong id="estDistance">—</strong></div>
+          <div class="est-item"><span>الوقت المتوقع</span><strong id="estDuration">—</strong></div>
+          <div class="est-item"><span>التقديري</span><strong id="estFare">—</strong></div>
+        </div>
+        <button id="requestRideBtn" class="action" type="button" style="margin-top:10px;">إرسال طلب الرحلة</button>
+      </div>
+      <div id="driverPanel" style="display:none;">
+        <h3 class="section-title">لوحة السائق</h3>
+        <p style="margin:0; font-size:0.83rem; color:var(--muted);">اقبل الرحلات مباشرة بالسعر المعروض أو قدّم عرض سعر مختلف للراكب.</p>
+        <div class="driver-card">
+          <div>
+            <div style="font-size:0.75rem; color:var(--muted);">حالة السائق</div>
+            <strong id="driverStatusLabel" style="font-size:0.9rem;">متاح لاستقبال الرحلات</strong>
+          </div>
+          <button id="toggleDriverStatusBtn" class="driver-toggle online" type="button">تبديل إلى مشغول</button>
+        </div>
+      </div>
+      <div id="feedbackBox" class="feedback"></div>
+      <div class="list-head">
+        <span class="section-title" style="margin:0;">الرحلات الحالية</span>
+        <button id="clearCompletedBtn" class="ghost" type="button">حذف المكتملة</button>
+      </div>
+      <input id="searchRideInput" type="text" placeholder="ابحث بالاسم أو الانطلاق أو الوجهة..." style="padding:8px 11px; font-size:0.84rem;" />
+      <div class="filter-row" id="filterRow">
+        <button class="filter-chip active" data-filter="all" type="button">الكل</button>
+        <button class="filter-chip" data-filter="pending" type="button">بانتظار سائق</button>
+        <button class="filter-chip" data-filter="accepted" type="button">مقبولة</button>
+        <button class="filter-chip" data-filter="completed" type="button">مكتملة</button>
+      </div>
+      <div id="ridesList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </section>
+    <div id="map"></div>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, push, onValue, update, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const app = initializeApp({ databaseURL: "https://dida-40142-default-rtdb.firebaseio.com" });
+    const db = getDatabase(app);
+    const ridesRef = ref(db, "rides");
+
+    const map = L.map("map").setView([31.2001, 29.9187], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(map);
+
+    let pickupCoords = [31.2001, 29.9187];
+    let destCoords = null;
+    let pickingDestination = false;
+    let selectedVehicle = { type: "اقتصادي", mult: 1 };
+    let currentFilter = "all";
+    let searchQuery = "";
+    let latestRides = {};
+    let driverAvailable = true;
+    let soundEnabled = true;
+    let firstSnapshot = true;
+
+    const pickupMarker = L.marker(pickupCoords).addTo(map).bindPopup("نقطة الانطلاق");
+    let destMarker = null;
+    let routeLine = null;
+
+    const userNameInput = document.getElementById("userNameInput");
+    userNameInput.value = localStorage.getItem("wassalni_user_name") || localStorage.getItem("dida_user_name") || "";
+    userNameInput.addEventListener("input", () => {
+      const cleanName = userNameInput.value.trim();
+      localStorage.setItem("wassalni_user_name", cleanName);
+      localStorage.setItem("dida_user_name", cleanName);
+    });
+
+    const soundToggleBtn = document.getElementById("soundToggleBtn");
+    soundToggleBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundToggleBtn.textContent = soundEnabled ? "الصوت: مفعل" : "الصوت: مكتوم";
+    });
+
+    const riderBtn = document.getElementById("riderBtn");
+    const driverBtn = document.getElementById("driverBtn");
+    const riderForm = document.getElementById("riderForm");
+    const driverPanel = document.getElementById("driverPanel");
+    const ridesList = document.getElementById("ridesList");
+    const pickupInput = document.getElementById("pickupInput");
+    const destInput = document.getElementById("destInput");
+    const fareInput = document.getElementById("fareInput");
+    const noteInput = document.getElementById("noteInput");
+    const pickDestBtn = document.getElementById("pickDestBtn");
+    const feedbackBox = document.getElementById("feedbackBox");
+    const requestRideBtn = document.getElementById("requestRideBtn");
+    const estDistance = document.getElementById("estDistance");
+    const estDuration = document.getElementById("estDuration");
+    const estFare = document.getElementById("estFare");
+    const driverStatusLabel = document.getElementById("driverStatusLabel");
+    const toggleDriverStatusBtn = document.getElementById("toggleDriverStatusBtn");
+    const searchRideInput = document.getElementById("searchRideInput");
+
+    searchRideInput.addEventListener("input", () => {
+      searchQuery = searchRideInput.value.trim().toLowerCase();
+      renderRides();
+    });
+
+    function playChime() {
+      if (!soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(660, ctx.currentTime);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+      } catch {}
+    }
+
+    function showFeedback(message, type = "ok") {
+      feedbackBox.textContent = message;
+      feedbackBox.className = `feedback show ${type}`;
+    }
+
+    function calcDistanceKm(a, b) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(b[0] - a[0]);
+      const dLon = toRad(b[1] - a[1]);
+      const x = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+    }
+
+    function computeSuggestedFare(km) {
+      return Math.max(15, Math.round(((12 + km * 4.5) * selectedVehicle.mult) / 5) * 5);
+    }
+
+    function updateRouteAndEstimate() {
+      if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+      if (!destCoords) {
+        estDistance.textContent = "—";
+        estDuration.textContent = "—";
+        estFare.textContent = "—";
+        return;
+      }
+      routeLine = L.polyline([pickupCoords, destCoords], { color: "#ff6b00", weight: 4, dashArray: "7, 7" }).addTo(map);
+      const km = calcDistanceKm(pickupCoords, destCoords);
+      const suggested = computeSuggestedFare(km);
+      estDistance.textContent = `${km.toFixed(1)} كم`;
+      estDuration.textContent = `${Math.max(3, Math.round((km / 28) * 60))} د`;
+      estFare.textContent = `${suggested} ج.م`;
+      if (!fareInput.value) fareInput.value = suggested;
+    }
+
+    function setDestinationPoint(coords, labelText = null) {
+      destCoords = coords;
+      if (!destMarker) destMarker = L.marker(destCoords).addTo(map);
+      else destMarker.setLatLng(destCoords);
+      destMarker.bindPopup("الوجهة المطلوبة").openPopup();
+      if (labelText) destInput.value = labelText;
+      updateRouteAndEstimate();
+    }
+
+    document.querySelectorAll(".quick-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const coords = [Number(chip.dataset.lat), Number(chip.dataset.lng)];
+        setDestinationPoint(coords, chip.dataset.name);
+        map.fitBounds([pickupCoords, coords], { padding: [30, 30] });
+        showFeedback(`تم اختيار الوجهة: ${chip.dataset.name}.`, "ok");
+      });
+    });
+
+    document.querySelectorAll(".vehicle-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        document.querySelectorAll(".vehicle-card").forEach((c) => c.classList.remove("active"));
+        card.classList.add("active");
+        selectedVehicle = { type: card.dataset.type, mult: Number(card.dataset.mult) || 1 };
+        if (destCoords) {
+          const suggested = computeSuggestedFare(calcDistanceKm(pickupCoords, destCoords));
+          estFare.textContent = `${suggested} ج.م`;
+          fareInput.value = suggested;
+        }
+      });
+    });
+
+    function adjustFare(delta) {
+      fareInput.value = Math.max(10, (Number(fareInput.value) || 25) + delta);
+    }
+
+    document.getElementById("fareMinusBtn").addEventListener("click", () => adjustFare(-5));
+    document.getElementById("farePlusBtn").addEventListener("click", () => adjustFare(5));
+
+    function setRole(role) {
+      riderBtn.classList.toggle("active", role === "rider");
+      driverBtn.classList.toggle("active", role === "driver");
+      riderForm.style.display = role === "rider" ? "block" : "none";
+      driverPanel.style.display = role === "driver" ? "block" : "none";
+      if (role !== "rider") {
+        pickingDestination = false;
+        pickDestBtn.classList.remove("mode-active");
+      }
+      setTimeout(() => map.invalidateSize(), 150);
+    }
+
+    riderBtn.addEventListener("click", () => setRole("rider"));
+    driverBtn.addEventListener("click", () => setRole("driver"));
+
+    toggleDriverStatusBtn.addEventListener("click", () => {
+      driverAvailable = !driverAvailable;
+      driverStatusLabel.textContent = driverAvailable ? "متاح لاستقبال الرحلات" : "مشغول حالياً";
+      toggleDriverStatusBtn.textContent = driverAvailable ? "تبديل إلى مشغول" : "تبديل إلى متاح";
+      toggleDriverStatusBtn.className = `driver-toggle ${driverAvailable ? "online" : "busy"}`;
+      showFeedback(driverAvailable ? "أنت الآن متاح لاستقبال الرحلات." : "تم تحويل حالتك إلى مشغول.", "ok");
+    });
+
+    pickDestBtn.addEventListener("click", () => {
+      pickingDestination = !pickingDestination;
+      pickDestBtn.classList.toggle("mode-active", pickingDestination);
+      showFeedback(pickingDestination ? "اضغط على الخريطة لتحديد الوجهة." : "تم إلغاء وضع اختيار الوجهة.", "ok");
+    });
+
+    map.on("click", (e) => {
+      const clicked = [e.latlng.lat, e.latlng.lng];
+      if (pickingDestination) {
+        setDestinationPoint(clicked, `${clicked[0].toFixed(4)}, ${clicked[1].toFixed(4)}`);
+        pickingDestination = false;
+        pickDestBtn.classList.remove("mode-active");
+        showFeedback("تم تحديد الوجهة وحساب السعر التقديري.", "ok");
+      } else {
+        pickupCoords = clicked;
+        pickupMarker.setLatLng(pickupCoords).bindPopup("نقطة الانطلاق").openPopup();
+        pickupInput.value = `${pickupCoords[0].toFixed(4)}, ${pickupCoords[1].toFixed(4)}`;
+        updateRouteAndEstimate();
+        showFeedback("تم تحديث نقطة الانطلاق على الخريطة.", "ok");
+      }
+    });
+
+    function locateUser() {
+      if (!navigator.geolocation) return showFeedback("المتصفح لا يدعم تحديد الموقع.", "err");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          pickupCoords = [pos.coords.latitude, pos.coords.longitude];
+          map.setView(pickupCoords, 15);
+          pickupMarker.setLatLng(pickupCoords).bindPopup("موقعك الحالي").openPopup();
+          if (!pickupInput.value.trim()) pickupInput.value = `${pickupCoords[0].toFixed(4)}, ${pickupCoords[1].toFixed(4)}`;
+          updateRouteAndEstimate();
+          showFeedback("تم تحديد موقعك الحالي بنجاح.", "ok");
+        },
+        () => showFeedback("تعذر الوصول للموقع؛ يمكنك الضغط على الخريطة.", "err")
+      );
+    }
+
+    document.getElementById("locateBtn").addEventListener("click", locateUser);
+    locateUser();
+
+    requestRideBtn.addEventListener("click", async () => {
+      const pickup = pickupInput.value.trim() || "موقعي الحالي";
+      const destination = destInput.value.trim();
+      if (!destination && !destCoords) {
+        showFeedback("من فضلك أدخل الوجهة أو اخترها من الخريطة.", "err");
+        destInput.focus();
+        return;
+      }
+      const finalDestination = destination || `${destCoords[0].toFixed(4)}, ${destCoords[1].toFixed(4)}`;
+      const km = destCoords ? Number(calcDistanceKm(pickupCoords, destCoords).toFixed(1)) : null;
+      const offeredFare = Number(fareInput.value) || (km !== null ? computeSuggestedFare(km) : 25);
+      const riderName = userNameInput.value.trim() || "راكب";
+
+      requestRideBtn.disabled = true;
+      requestRideBtn.textContent = "جاري إرسال الطلب...";
+      try {
+        await push(ridesRef, {
+          riderName,
+          driverName: null,
+          pickup,
+          destination: finalDestination,
+          note: noteInput.value.trim(),
+          vehicleType: selectedVehicle.type,
+          offeredFare,
+          counterFare: null,
+          rating: null,
+          coords: pickupCoords,
+          destCoords: destCoords || null,
+          distanceKm: km,
+          status: "pending",
+          createdAt: Date.now()
+        });
+        destInput.value = "";
+        noteInput.value = "";
+        fareInput.value = "";
+        showFeedback("تم إرسال طلب الرحلة بسعرك المقترح.", "ok");
+      } catch {
+        showFeedback("تعذر إرسال الطلب؛ تحقق من الاتصال أو قاعدة البيانات.", "err");
+      } finally {
+        requestRideBtn.disabled = false;
+        requestRideBtn.textContent = "إرسال طلب الرحلة";
+      }
+    });
+
+    document.querySelectorAll(".filter-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        currentFilter = chip.dataset.filter;
+        document.querySelectorAll(".filter-chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        renderRides();
+      });
+    });
+
+    document.getElementById("clearCompletedBtn").addEventListener("click", async () => {
+      const completedIds = Object.entries(latestRides).filter(([, r]) => r.status === "completed").map(([id]) => id);
+      if (!completedIds.length) return showFeedback("لا توجد رحلات مكتملة لحذفها.", "ok");
+      try {
+        await Promise.all(completedIds.map((id) => remove(ref(db, `rides/${id}`))));
+        showFeedback("تم حذف الرحلات المكتملة.", "ok");
+      } catch {
+        showFeedback("تعذر حذف الرحلات المكتملة.", "err");
+      }
+    });
+
+    function updateStats() {
+      const allRides = Object.values(latestRides);
+      const activeCount = allRides.filter((r) => (r.status || "pending") !== "completed").length;
+      const totalFare = allRides.reduce((sum, r) => sum + (Number(r.counterFare && r.status === "pending" ? r.counterFare : r.offeredFare) || 0), 0);
+      document.getElementById("statTotal").textContent = allRides.length;
+      document.getElementById("statActive").textContent = activeCount;
+      document.getElementById("statEarnings").textContent = `${totalFare} ج.م`;
+    }
+
+    function renderRides() {
+      updateStats();
+      const entries = Object.entries(latestRides)
+        .reverse()
+        .filter(([, ride]) => {
+          const st = ride.status || "pending";
+          const filterMatch = currentFilter === "all" || st === currentFilter;
+          const haystack = `${ride.riderName || ""} ${ride.driverName || ""} ${ride.pickup || ""} ${ride.destination || ""}`.toLowerCase();
+          const searchMatch = !searchQuery || haystack.includes(searchQuery);
+          return filterMatch && searchMatch;
+        });
+
+      ridesList.innerHTML = "";
+      if (!entries.length) {
+        ridesList.innerHTML = `<div style="color:var(--muted); font-size:0.88rem;">لا توجد رحلات مطابقة حالياً.</div>`;
+        return;
+      }
+
+      for (const [id, ride] of entries) {
+        const card = document.createElement("div");
+        card.className = "ride-card";
+        const status = ride.status || "pending";
+        const statusLabel = status === "accepted" ? "تم القبول" : status === "completed" ? "مكتملة" : "بانتظار سائق";
+        const fareValue = ride.counterFare && status === "pending" ? ride.counterFare : (ride.offeredFare || 25);
+        const timeText = ride.createdAt ? new Date(ride.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }) : "";
+        const metaParts = [
+          ride.riderName ? `الراكب: ${ride.riderName}` : "",
+          ride.driverName ? `السائق: ${ride.driverName}` : "",
+          ride.vehicleType ? `فئة: ${ride.vehicleType}` : "",
+          ride.distanceKm ? `${ride.distanceKm} كم` : "",
+          timeText
+        ].filter(Boolean).join(" • ");
+
+        card.innerHTML = `
+          <div class="ride-top">
+            <span class="status ${status}">${statusLabel}</span>
+            <span class="price-tag">${fareValue} ج.م</span>
+          </div>
+          <div><strong>من:</strong> ${ride.pickup || "-"}</div>
+          <div><strong>إلى:</strong> ${ride.destination || "-"}</div>
+          ${ride.note ? `<div class="ride-meta">ملاحظة: ${ride.note}</div>` : ""}
+          ${metaParts ? `<div class="ride-meta">${metaParts}</div>` : ""}
+        `;
+
+        if (ride.counterFare && status === "pending") {
+          const counterBanner = document.createElement("div");
+          counterBanner.className = "counter-box";
+          counterBanner.innerHTML = `<span>عرض سعر السائق: <strong>${ride.counterFare} ج.م</strong> (السابق: ${ride.offeredFare || "-"} ج.م)</span>`;
+          const acceptCounterBtn = document.createElement("button");
+          acceptCounterBtn.textContent = "موافقة على العرض";
+          acceptCounterBtn.style.cssText = "background:#22c55e;color:#052e16;border:none;border-radius:8px;padding:6px 10px;font-weight:800;cursor:pointer;";
+          acceptCounterBtn.onclick = () => update(ref(db, `rides/${id}`), {
+            status: "accepted",
+            offeredFare: ride.counterFare,
+            counterFare: null,
+            driverName: userNameInput.value.trim() || ride.driverName || "سائق"
+          });
+          counterBanner.appendChild(acceptCounterBtn);
+          card.appendChild(counterBanner);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "row-actions";
+
+        if (Array.isArray(ride.coords) && ride.coords.length === 2) {
+          const focusBtn = document.createElement("button");
+          focusBtn.textContent = "عرض المسار";
+          focusBtn.style.cssText = "background:#334155;color:#f8fafc;";
+          focusBtn.onclick = () => {
+            pickupCoords = ride.coords;
+            pickupMarker.setLatLng(pickupCoords).bindPopup(`انطلاق: ${ride.pickup || ""}`).openPopup();
+            if (Array.isArray(ride.destCoords) && ride.destCoords.length === 2) {
+              setDestinationPoint(ride.destCoords, ride.destination || "");
+              map.fitBounds([pickupCoords, ride.destCoords], { padding: [30, 30] });
+            } else {
+              map.setView(pickupCoords, 15);
+            }
+          };
+          actions.appendChild(focusBtn);
+        }
+
+        if (status === "pending") {
+          const acceptBtn = document.createElement("button");
+          acceptBtn.textContent = "قبول الرحلة";
+          acceptBtn.style.cssText = "background:#22c55e;color:#052e16;";
+          acceptBtn.onclick = () => update(ref(db, `rides/${id}`), {
+            status: "accepted",
+            offeredFare: fareValue,
+            counterFare: null,
+            driverName: userNameInput.value.trim() || "سائق"
+          });
+          actions.appendChild(acceptBtn);
+        } else if (status === "accepted") {
+          const completeBtn = document.createElement("button");
+          completeBtn.textContent = "إنهاء الرحلة";
+          completeBtn.style.cssText = "background:#38bdf8;color:#082f49;";
+          completeBtn.onclick = () => update(ref(db, `rides/${id}`), { status: "completed" });
+          actions.appendChild(completeBtn);
+        }
+
+        if (status !== "completed") {
+          const deleteBtn = document.createElement("button");
+          deleteBtn.textContent = "إلغاء";
+          deleteBtn.style.cssText = "background:rgba(239,68,68,0.18);color:#fca5a5;";
+          deleteBtn.onclick = () => remove(ref(db, `rides/${id}`));
+          actions.appendChild(deleteBtn);
+        }
+
+        if (actions.childNodes.length > 0) card.appendChild(actions);
+
+        if (status === "pending") {
+          const counterRow = document.createElement("div");
+          counterRow.className = "counter-input-row";
+          const offerInput = document.createElement("input");
+          offerInput.type = "number";
+          offerInput.min = "10";
+          offerInput.step = "5";
+          offerInput.placeholder = "عرض سعر مختلف (ج.م)...";
+          const sendOfferBtn = document.createElement("button");
+          sendOfferBtn.textContent = "إرسال عرض";
+          sendOfferBtn.style.cssText = "background:#ff6b00;color:#fff;border:none;border-radius:9px;padding:7px 12px;font-weight:800;cursor:pointer;white-space:nowrap;";
+          sendOfferBtn.onclick = () => {
+            const newOffer = Number(offerInput.value);
+            if (!newOffer || newOffer < 10) return showFeedback("اكتب عرض سعر صحيح أولاً.", "err");
+            update(ref(db, `rides/${id}`), {
+              counterFare: newOffer,
+              driverName: userNameInput.value.trim() || "سائق"
+            });
+            offerInput.value = "";
+            showFeedback(`تم إرسال عرض السعر (${newOffer} ج.م) للراكب.`, "ok");
+          };
+          counterRow.appendChild(offerInput);
+          counterRow.appendChild(sendOfferBtn);
+          card.appendChild(counterRow);
+        }
+
+        if (status === "completed") {
+          const ratingWrap = document.createElement("div");
+          ratingWrap.className = "rating-box";
+          if (ride.rating) {
+            ratingWrap.innerHTML = `<span class="ride-meta">التقييم: ${"★".repeat(ride.rating)}${"☆".repeat(5 - ride.rating)} (${ride.rating}/5)</span>`;
+          } else {
+            const select = document.createElement("select");
+            [5, 4, 3, 2, 1].forEach((n) => {
+              const opt = document.createElement("option");
+              opt.value = n;
+              opt.textContent = `${n} نجوم`;
+              select.appendChild(opt);
+            });
+            const rateBtn = document.createElement("button");
+            rateBtn.textContent = "حفظ التقييم";
+            rateBtn.style.cssText = "background:#f59e0b;color:#111827;border:none;border-radius:8px;padding:6px 10px;font-weight:800;cursor:pointer;";
+            rateBtn.onclick = () => update(ref(db, `rides/${id}`), { rating: Number(select.value) });
+            ratingWrap.appendChild(select);
+            ratingWrap.appendChild(rateBtn);
+          }
+          card.appendChild(ratingWrap);
+        }
+
+        ridesList.appendChild(card);
+      }
+    }
+
+    onValue(ridesRef, (snapshot) => {
+      const nextRides = snapshot.val() || {};
+      if (!firstSnapshot && JSON.stringify(nextRides) !== JSON.stringify(latestRides)) {
+        playChime();
+      }
+      firstSnapshot = false;
+      latestRides = nextRides;
+      renderRides();
+    });
+  </script>
+</body>
+</html>
